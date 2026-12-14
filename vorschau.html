@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warmwasser – Vorschau</title>
+<style>
+  :root {
+    --primary-text-color: #e1e1e1;
+    --secondary-text-color: #9b9b9b;
+    --card-background-color: #1c1c1c;
+    --secondary-background-color: #282828;
+    --divider-color: rgba(255, 255, 255, 0.14);
+    --primary-color: #03a9f4;
+  }
+  body { margin: 0; padding: 24px; background: #111; color: var(--primary-text-color); font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 1.15rem; font-weight: 500; margin: 0 0 4px; }
+  p.note { color: var(--secondary-text-color); margin: 0 0 18px; font-size: 0.9rem; max-width: 60em; }
+  #wrap { max-width: 520px; }
+  #log { color: var(--secondary-text-color); font: 12px ui-monospace, monospace; margin-top: 12px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Warmwasser – Vorschau mit erfundenem Speicher</h1>
+<p class="note">Die Seite ersetzt Home Assistant nur für die Optik und das Bedienen. <code>?lang=en</code> zeigt die englische Fassung, <code>?kalt=1</code> einen ausgekühlten Speicher, <code>?bild=1</code> nur die Karte für Bildschirmfotos.</p>
+<div id="wrap"><warmwasser-card id="card"></warmwasser-card></div>
+<div id="log"></div>
+
+<script>
+  customElements.define("ha-card", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" }).innerHTML =
+        "<style>:host{display:block;background:var(--card-background-color);border:1px solid #2a2a2a;border-radius:12px}</style><slot></slot>";
+    }
+  });
+  const BILDER = {
+    "minus": '<path d="M6 12h12"/>', "plus": '<path d="M6 12h12M12 6v12"/>',
+    "water-boiler": '<path d="M7 4h10v15H7zM9 19v2M15 19v2M12 9c-1.500 2-2 3-2 4a2 2 0 0 0 4 0c0-1-.5-2-2-4z"/>',
+    "rotate-3d-variant": '<path d="M5 12a7 7 0 0 1 12-5M19 12a7 7 0 0 1-12 5M17 3v4h-4M7 21v-4h4"/>',
+    "heating-coil": '<path d="M4 8c2-3 4 3 6 0s4 3 6 0 4 3 4 0M4 15c2-3 4 3 6 0s4 3 6 0 4 3 4 0"/>',
+    "rocket-launch": '<path d="M5 19c0-3 1-5 3-6l3 3c-1 2-3 3-6 3zM9 12c1-4 4-7 10-7 0 6-3 9-7 10z"/>',
+    "water-plus": '<path d="M11 4c-3 4-5 6-5 9a5 5 0 0 0 9 3M17 8v6M14 11h6"/>',
+  };
+  customElements.define("ha-icon", class extends HTMLElement {
+    connectedCallback() {
+      const name = (this.getAttribute("icon") || "").replace("mdi:", "");
+      this.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+        style="width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);display:block">${BILDER[name] || ""}</svg>`;
+    }
+  });
+</script>
+<script src="warmwasser-card.js"></script>
+<script>
+  const Q = new URLSearchParams(location.search);
+  const EN = Q.get("lang") === "en", KALT = !!Q.get("kalt");
+  /* ?bild=1 zeigt nur die Karte, für Bildschirmfotos */
+  if (Q.get("bild")) document.querySelectorAll("h1, p.note, #log").forEach((e) => e.remove());
+  const log = (s) => { document.getElementById("log").textContent += s + "\n"; };
+  const st = (id, state, attributes) => ({ entity_id: id, state: String(state), attributes });
+  const states = {
+    "sensor.ww_oben": st("sensor.ww_oben", KALT ? 38.4 : 52.6, { friendly_name: EN ? "Tank top" : "Speicher oben", unit_of_measurement: "°C", device_class: "temperature" }),
+    "number.ww_soll": st("number.ww_soll", 50, { friendly_name: "Soll", min: 10, max: 60, step: 1 }),
+    "input_number.ww_wunsch": st("input_number.ww_wunsch", 50, { friendly_name: "Wunsch", min: 40, max: 60, step: 1 }),
+    "binary_sensor.ww_laden": st("binary_sensor.ww_laden", KALT ? "on" : "off", { friendly_name: "Laden" }),
+    "binary_sensor.ww_zirk": st("binary_sensor.ww_zirk", "on", { friendly_name: "Zirkulation" }),
+    "sensor.heizstab": st("sensor.heizstab", KALT ? 2900 : 0, { friendly_name: "Heizstab", unit_of_measurement: "W" }),
+    "input_boolean.boost": st("input_boolean.boost", "off", { friendly_name: "Boost" }),
+    "button.einmal": st("button.einmal", "unknown", { friendly_name: "Einmal laden" }),
+    "sensor.cop": st("sensor.cop", 3.1, { friendly_name: EN ? "Efficiency, hot water" : "Leistungszahl Warmwasser" }),
+  };
+  /* Verlauf: Speicher kühlt langsam aus und wird dreimal am Tag geladen */
+  function history(start, end) {
+    const temp = [], lad = [], hs = [], soll = [{ s: "50", lu: start / 1000 }];
+    let v = 51, on = false;
+    for (let t = start; t <= end; t += 300000) {
+      const h = new Date(t).getHours() + new Date(t).getMinutes() / 60;
+      const draw = (h > 6.5 && h < 7.5) || (h > 19 && h < 20.5) ? 0.9 : 0.06;
+      if (!on && v < 46) { on = true; lad.push({ s: "on", lu: t / 1000 }); if (h < 6) hs.push({ s: "2900", lu: t / 1000 }); }
+      if (on && v > 52) { on = false; lad.push({ s: "off", lu: t / 1000 }); hs.push({ s: "0", lu: t / 1000 }); }
+      v += on ? 0.55 : -draw;
+      temp.push({ s: v.toFixed(1), lu: t / 1000 });
+    }
+    if (!lad.length || lad[0].lu > start / 1000) lad.unshift({ s: "off", lu: start / 1000 });
+    hs.unshift({ s: "0", lu: start / 1000 });
+    return { "sensor.ww_oben": temp, "number.ww_soll": soll, "binary_sensor.ww_laden": lad, "sensor.heizstab": hs };
+  }
+  const card = document.getElementById("card");
+  const hass = {
+    locale: { language: EN ? "en" : "de" }, language: EN ? "en" : "de", states,
+    callWS: async (msg) => { await new Promise((r) => setTimeout(r, 150)); return history(new Date(msg.start_time).getTime(), new Date(msg.end_time).getTime()); },
+    callService: (dom, svc, data) => {
+      log(`${dom}.${svc} ${JSON.stringify(data)}`);
+      const s = states[data.entity_id];
+      if (svc === "set_value") states[data.entity_id] = { ...s, state: String(data.value) };
+      if (svc === "toggle") states[data.entity_id] = { ...s, state: s.state === "on" ? "off" : "on" };
+      card.hass = { ...hass, states: { ...states } };
+    },
+  };
+  card.addEventListener("hass-more-info", (e) => log("more-info " + e.detail.entityId));
+  card.setConfig({
+    temperature: "sensor.ww_oben", target: "number.ww_soll", setpoint: "input_number.ww_wunsch", charging: "binary_sensor.ww_laden",
+    circulation: "binary_sensor.ww_zirk", heater: "sensor.heizstab", boost: "input_boolean.boost", once: "button.einmal", comfort: 48, extras: ["sensor.cop"],
+  });
+  card.hass = hass;
+</script>
+</body>
+</html>
