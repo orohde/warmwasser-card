@@ -29,7 +29,7 @@ Sie passt zu jedem Speicher mit einem Temperaturfühler. Alles andere ist freiwi
 **Verlauf**
 
 - Die Temperatur der letzten 24 Stunden, 3 oder 7 Tage, das Soll gestrichelt und die Komfortgrenze gepunktet.
-- Schattierte Flächen für die Zeiten, in denen geladen wurde, rote Marken für den Heizstab.
+- Schattierte Flächen für die Zeiten, in denen geladen wurde, rote Marken für den Heizstab, blaue Marken oben für die Zirkulationspumpe.
 - Rechts: wie viel der Zeit geladen wurde und der Heizstab lief.
 
 **Weitere Werte**

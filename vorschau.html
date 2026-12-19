@@ -71,19 +71,21 @@
   };
   /* Verlauf: Speicher kühlt langsam aus und wird dreimal am Tag geladen */
   function history(start, end) {
-    const temp = [], lad = [], hs = [], soll = [{ s: "50", lu: start / 1000 }];
+    const temp = [], lad = [], hs = [], zi = [], soll = [{ s: "50", lu: start / 1000 }];
     let v = 51, on = false;
     for (let t = start; t <= end; t += 300000) {
       const h = new Date(t).getHours() + new Date(t).getMinutes() / 60;
       const draw = (h > 6.5 && h < 7.5) || (h > 19 && h < 20.5) ? 0.9 : 0.06;
       if (!on && v < 46) { on = true; lad.push({ s: "on", lu: t / 1000 }); if (h < 6) hs.push({ s: "2900", lu: t / 1000 }); }
       if (on && v > 52) { on = false; lad.push({ s: "off", lu: t / 1000 }); hs.push({ s: "0", lu: t / 1000 }); }
+      const zw = ((h >= 5 && h < 8.5) || (h >= 17 && h < 22)) && new Date(t).getMinutes() % 30 < 5;
+      zi.push({ s: zw ? "on" : "off", lu: t / 1000 });
       v += on ? 0.55 : -draw;
       temp.push({ s: v.toFixed(1), lu: t / 1000 });
     }
     if (!lad.length || lad[0].lu > start / 1000) lad.unshift({ s: "off", lu: start / 1000 });
     hs.unshift({ s: "0", lu: start / 1000 });
-    return { "sensor.ww_oben": temp, "number.ww_soll": soll, "binary_sensor.ww_laden": lad, "sensor.heizstab": hs };
+    return { "sensor.ww_oben": temp, "number.ww_soll": soll, "binary_sensor.ww_laden": lad, "sensor.heizstab": hs, "binary_sensor.ww_zirk": zi };
   }
   const card = document.getElementById("card");
   const hass = {

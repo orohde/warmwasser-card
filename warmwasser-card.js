@@ -12,7 +12,7 @@
  * License: MIT
  */
 
-const VERSION = "2026.12.03";
+const VERSION = "2026.12.04";
 
 const RANGES = [24, 72, 168];
 const BAD = ["unavailable", "unknown"];
@@ -55,7 +55,7 @@ const I18N = {
     idle: "hält", cool: "unter Komfort", once: "Einmal laden", once_done: "angefordert",
     warmer: "Wärmer", colder: "Kälter", r24: "24 h", r72: "3 Tage", r168: "7 Tage",
     loading: "Lade Verlauf …", no_data: "Kein Verlauf", config_missing: "Bitte den Temperaturfühler des Speichers wählen.",
-    comfort: "Komfort", charged: "geladen {p} % der Zeit", heated: "Heizstab {p} %",
+    comfort: "Komfort", charged: "geladen {p} % der Zeit", heated: "Heizstab {p} %", circulated: "Zirkulation {p} %",
     description: "Der Warmwasserspeicher auf einen Blick: Temperatur, Soll, was gerade läuft, Boost und der Verlauf des Tages.",
     labels: {
       title: "Überschrift (optional)",
@@ -80,7 +80,7 @@ const I18N = {
     idle: "holding", cool: "below comfort", once: "Charge once", once_done: "requested",
     warmer: "Warmer", colder: "Colder", r24: "24 h", r72: "3 days", r168: "7 days",
     loading: "Loading history …", no_data: "No history", config_missing: "Please choose the tank's temperature sensor.",
-    comfort: "Comfort", charged: "charged {p} % of the time", heated: "heater {p} %",
+    comfort: "Comfort", charged: "charged {p} % of the time", heated: "heater {p} %", circulated: "circulation {p} %",
     description: "The hot water tank at a glance: temperature, target, what is running, boost and the course of the day.",
     labels: {
       title: "Title (optional)",
@@ -148,9 +148,9 @@ const STYLE = `
   button.act.on { background: color-mix(in srgb, var(--ww-warm) 30%, transparent); }
   button.act.on ha-icon { color: var(--ww-warm); }
   button.act[disabled] { opacity: 0.4; cursor: default; }
-  .ranges { display: flex; gap: 6px; margin: 14px 0 6px; align-items: center; }
+  .ranges { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 6px; align-items: center; }
   .ranges .chip.sel { color: var(--primary-text-color); background: color-mix(in srgb, var(--primary-color) 28%, transparent); }
-  .ranges .share { margin-left: auto; font-size: 0.78rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ranges .share { margin-left: auto; font-size: 0.78rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; text-align: right; min-width: 0; }
   .chart { position: relative; height: 120px; margin-left: 30px; }
   .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .chart .yl { position: absolute; left: -30px; width: 26px; text-align: right; transform: translateY(-50%); font-size: 0.7rem; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
@@ -327,7 +327,7 @@ class WarmwasserCard extends HTMLElement {
     const c = this._config, hours = this._hours;
     const cached = this._hist[hours];
     if (cached && (cached.loading || Date.now() - cached.t < 300000)) return cached;
-    const ids = [c.temperature, c.target, c.charging, c.heater].filter(Boolean);
+    const ids = [c.temperature, c.target, c.charging, c.circulation, c.heater].filter(Boolean);
     if (!c.temperature || !this._hass.callWS) return null;
     const end = new Date(), start = new Date(end.getTime() - hours * 3600000);
     const entry = (this._hist[hours] = { t: Date.now(), loading: true, data: cached && cached.data, start: cached && cached.start, end: cached && cached.end });
@@ -367,7 +367,7 @@ class WarmwasserCard extends HTMLElement {
       });
       return { out, share: fl.length ? (total / (end - start)) * 100 : null };
     };
-    const ch = spans(flags(c.charging)), he = spans(flags(c.heater));
+    const ch = spans(flags(c.charging)), he = spans(flags(c.heater)), ci = spans(flags(c.circulation));
 
     const vals = [...temp.map((p) => p.v), ...target.map((p) => p.v), c.comfort];
     let lo = Math.floor(Math.min(...vals) - 1), hi = Math.ceil(Math.max(...vals) + 1);
@@ -389,6 +389,7 @@ class WarmwasserCard extends HTMLElement {
     const gstep = hi - lo > 24 ? 10 : 5;
     for (let v = Math.ceil(lo / gstep) * gstep; v <= hi; v += gstep) { ticks.push(v); svg += `<path d="M0,${f(Y(v))}H${W}" stroke="var(--divider-color)" stroke-width="1" vector-effect="non-scaling-stroke"/>`; }
     svg += band(ch, c.colors.warm, 0, H).replace(/<rect /g, '<rect opacity="0.16" ')
+      + band(ci, c.colors.cold, 0, 16)
       + band(he, c.colors.heater, H - 10, 10)
       + `<path d="M0,${f(Y(c.comfort))}H${W}" stroke="${esc(c.colors.cold)}" stroke-width="1" stroke-dasharray="2 4" fill="none" vector-effect="non-scaling-stroke"/>`
       + (target.length ? `<path d="${stepLine(target)}" stroke="${esc(c.colors.target)}" stroke-width="1.5" stroke-dasharray="5 4" fill="none" vector-effect="non-scaling-stroke"/>` : "")
@@ -410,6 +411,7 @@ class WarmwasserCard extends HTMLElement {
     }
     const share = [];
     if (ch.share != null) share.push(fill(t.charged, { p: this._fmt(ch.share, 0) }));
+    if (ci.share != null && ci.share > 0) share.push(fill(t.circulated, { p: this._fmt(ci.share, 0) }));
     if (he.share != null && he.share > 0) share.push(fill(t.heated, { p: this._fmt(he.share, 0) }));
     return { html: `<div class="chart">${svg}${yl}</div><div class="xl">${xl}</div>`, share: share.join(" · ") };
   }

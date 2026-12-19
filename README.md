@@ -29,7 +29,7 @@ It works with any tank that has a temperature sensor. Everything else is optiona
 **History**
 
 - The temperature of the last 24 hours, 3 or 7 days, the target as a dashed line and the comfort limit as a dotted one.
-- Shaded areas for the times the tank was charged, red marks for the electric heater.
+- Shaded areas for the times the tank was charged, red marks for the electric heater, blue marks at the top for the circulation pump.
 - On the right: how much of the time the tank was being charged and the heater was on.
 
 **More values**
